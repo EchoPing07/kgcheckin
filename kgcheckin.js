@@ -2,7 +2,8 @@
 // 酷狗概念 VIP 每日签到 —— 青龙面板入口脚本
 // ============================================================
 const {
-  parseKgCookie, logInfo, logWarn, logError, logSuccess,
+  parseKgCookie, serializeKgCookie, ensureDeviceCookie,
+  logInfo, logWarn, logError, logSuccess,
   delay, maskDisplayName, maskIdentifier, summarizeResponse,
 } = require('./utils');
 const {
@@ -27,7 +28,16 @@ async function main() {
 
   for (let i = 0; i < accounts.length; i++) {
     const user = accounts[i];
-    const cookie = { userid: user.userid, token: user.token };
+    // 补齐概念版设备信息（由 userid 确定性生成，用于刷新接口的 t2 设备绑定字段）
+    ensureDeviceCookie(user);
+    const cookie = {
+      userid: user.userid,
+      token: user.token,
+      t1: user.t1,
+      KUGOU_API_GUID: user.KUGOU_API_GUID,
+      KUGOU_API_MAC: user.KUGOU_API_MAC,
+      KUGOU_API_DEV: user.KUGOU_API_DEV,
+    };
     const tag = `账号${i + 1}`;
 
     logInfo(`${tag} 验证 token...`);
@@ -54,6 +64,7 @@ async function main() {
       logInfo(`${tag} 刷新 token...`);
       const refreshResult = await refreshToken(cookie);
       if (refreshResult?.status == 1 && refreshResult?.data?.token) {
+        const newT1 = refreshResult.data?.t1;
         if (refreshResult.data.token !== user.token) {
           user.token = refreshResult.data.token;
           cookie.token = user.token;
@@ -61,10 +72,17 @@ async function main() {
           logSuccess(`${tag} token 已刷新`);
         } else {
           // 刷新接口返回了相同的 token，说明服务端未签发新 token
-          // 可能原因：HTTP→HTTPS 重定向导致 POST body 丢失、token 接近最大有效期、服务端策略变更等
+          // 可能原因：t1 续期链/设备信息缺失、token 接近最大有效期、服务端策略变更等
           const hasSecuParams = !!refreshResult.data?.secu_params;
           logWarn(`${tag} token 刷新返回相同 token，服务端未签发新 token${hasSecuParams ? '' : '（响应未包含 secu_params）'}`);
           logWarn(`${tag} 当前 token 可能即将过期，建议关注后续签到结果`);
+        }
+        // t1 续期链：服务端每次刷新都会签发新 t1，即使 token 未变也需要持久化
+        if (newT1 && newT1 !== user.t1) {
+          user.t1 = newT1;
+          cookie.t1 = user.t1;
+          tokenChanged = true;
+          logInfo(`${tag} t1 续期链已更新`);
         }
       } else {
         logWarn(`${tag} token 刷新失败，继续使用旧 token`);
@@ -121,7 +139,7 @@ async function main() {
 
   // 6. Token 回写 + 验证
   if (tokenChanged) {
-    const newValue = accounts.map((u) => `${u.userid}#${u.token}`).join('@');
+    const newValue = serializeKgCookie(accounts);
     logInfo('检测到 token 变更，尝试回写环境变量...');
     logInfo(`最新 KUGOU_CK: ${newValue}`);
 
