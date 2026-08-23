@@ -14,7 +14,7 @@ const liteT2Key = 'fd14b35e3f81af3817a20ae7adae7020';
 const liteT2Iv = '17a20ae7adae7020';
 const t2FixedPart = '0f607264fc6318a92b9e13c65db7cd3c';
 
-module.exports = (params, useAxios) => {
+const loginByToken = async (params, useAxios) => {
   const dateNow = Date.now();
   const token = params?.token || params?.cookie?.token || '';
   const userid = params?.userid || params?.cookie?.userid || '0';
@@ -46,42 +46,53 @@ module.exports = (params, useAxios) => {
     if (params?.cookie?.KUGOU_API_DEV) dataMap.dev = params.cookie.KUGOU_API_DEV;
   }
 
-  return new Promise((resolve, reject) => {
-    useAxios({
-      // 直连 login 后端：官方客户端及所有参考实现均直连 http://login.user.kugou.com
-      // （网关 gateway.kugou.com 在高频请求下偶发 502，且多一跳代理）
-      // maxRedirects:0 兜底——若服务端发生 HTTP→HTTPS 重定向，宁可失败也不丢 POST body
-      baseURL: 'http://login.user.kugou.com',
-      // 官方客户端对概念版使用 /v5/login_by_token
-      url: '/v5/login_by_token',
-      method: 'POST',
-      data: dataMap,
-      cookie: params?.cookie,
-      encryptType: 'android',
-      headers: { 'x-router': 'login.user.kugou.com' },
-      maxRedirects: 0,
-    })
-      .then((res) => {
-        const { body } = res;
-        if (body?.status && body?.status === 1) {
-          if (body?.data?.secu_params) {
-            const getToken = cryptoAesDecrypt(body.data.secu_params, encryptParams.key);
-            if (typeof getToken === 'object') {
-              res.body.data = { ...body.data, ...getToken };
-              Object.keys(getToken).forEach((key) => res.cookie.push(`${key}=${getToken[key]}`));
-            } else {
-              res.body.data['token'] = getToken;
-            }
-          }
-          // t1 续期链：服务端每次刷新签发新 t1，通过 body.data.t1 暴露给调用方持久化
-          res.cookie.push(`t1=${res.body.data?.['t1'] || ''}`);
-          res.cookie.push(`token=${res.body.data['token']}`);
-          res.cookie.push(`userid=${res.body.data?.userid || 0}`);
-          res.cookie.push(`vip_type=${res.body.data?.vip_type || 0}`);
-          res.cookie.push(`vip_token=${res.body.data?.vip_token || ''}`);
+  const doRequest = (baseURL) => useAxios({
+    // 传输安全：token 会出现在 URL 查询参数中，主路径走 HTTPS 网关（证书有效）+ x-router 转发。
+    // login.user.kugou.com 直连 HTTPS 的证书为 *.kugou.com（仅覆盖一级子域），无法通过校验；
+    // 降级路径保留官方客户端的 http 直连（网关对 login 后端偶发 502 时触发）。
+    baseURL,
+    url: '/v5/login_by_token',
+    method: 'POST',
+    data: dataMap,
+    cookie: params?.cookie,
+    encryptType: 'android',
+    headers: { 'x-router': 'login.user.kugou.com' },
+    maxRedirects: 0,
+  }).then((res) => {
+    const { body } = res;
+    if (body?.status === 1) {
+      if (body?.data?.secu_params) {
+        const getToken = cryptoAesDecrypt(body.data.secu_params, encryptParams.key);
+        if (typeof getToken === 'object') {
+          res.body.data = { ...body.data, ...getToken };
+          Object.keys(getToken).forEach((key) => res.cookie.push(`${key}=${getToken[key]}`));
+        } else {
+          res.body.data['token'] = getToken;
         }
-        resolve(res);
-      })
-      .catch((e) => reject(e));
+      }
+      // t1 续期链：服务端每次刷新签发新 t1，通过 body.data.t1 暴露给调用方持久化
+      res.cookie.push(`t1=${res.body.data?.['t1'] || ''}`);
+      res.cookie.push(`token=${res.body.data['token']}`);
+      res.cookie.push(`userid=${res.body.data?.userid || 0}`);
+      res.cookie.push(`vip_type=${res.body.data?.vip_type || 0}`);
+      res.cookie.push(`vip_token=${res.body.data?.vip_token || ''}`);
+    }
+    return res;
   });
+
+  try {
+    return await doRequest('https://gateway.kugou.com');
+  } catch (e) {
+    // 仅在网络/HTTP 层失败时降级（网关 502、连接失败、超时等）；
+    // 业务错误说明 login 后端已应答，重试无意义
+    if (e?.body?.networkError) {
+      return doRequest('http://login.user.kugou.com');
+    }
+    throw e;
+  }
 };
+
+// 供测试解密验证 t1/t2 明文格式（密钥本身已随源码分发，导出不增加暴露面）
+loginByToken.CRYPTO_KEYS = { liteT1Key, liteT1Iv, liteT2Key, liteT2Iv, t2FixedPart };
+
+module.exports = loginByToken;

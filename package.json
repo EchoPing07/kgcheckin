@@ -1,10 +1,14 @@
 {
   "name": "kgcheckin",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "酷狗概念 VIP 每日自动签到（青龙面板版）",
   "scripts": {
     "start": "node kgcheckin.js",
+    "test": "node --test test/",
     "install": "cd api && npm install"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "dependencies": {}
 }

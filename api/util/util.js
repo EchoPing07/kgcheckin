@@ -1,18 +1,19 @@
+const crypto = require('node:crypto');
+
 /**
  * 随机字符串
+ * 使用 crypto.randomInt 保证均匀分布与密码学强度
+ * （randomString 会被用作 AES 会话密钥种子，不能依赖 Math.random）
  * @param {number} len
  * @returns {string}
  */
 const randomString = (len = 16) => {
   const keyString = '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  const _key = [];
-  const keyStringArr = keyString.split('');
+  let out = '';
   for (let i = 0; i < len; i += 1) {
-    const ceil = Math.ceil((keyStringArr.length - 1) * Math.random());
-    const _tmp = keyStringArr[ceil];
-    _key.push(_tmp);
+    out += keyString[crypto.randomInt(keyString.length)];
   }
-  return _key.join('');
+  return out;
 };
 
 /**
@@ -25,24 +26,7 @@ const parseCookieString = (cookie) => {
   return t.replace(/;HttpOnly/g, '');
 };
 
-/**
- * cookie 字符串转 json 对象
- * @param {string} cookie
- * @returns {Record<string, string>}
- */
-const cookieToJson = (cookie) => {
-  if (!cookie) return {};
-  let cookieArr = cookie.split(';');
-  let obj = {};
-  cookieArr.forEach((i) => {
-    let arr = i.split('=');
-    obj[arr[0]] = arr[1];
-  });
-  return obj;
-};
-
 module.exports = {
-  cookieToJson,
   parseCookieString,
   randomString,
 };

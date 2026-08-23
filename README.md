@@ -86,6 +86,7 @@ userid=0000114514
 | `QL_CLIENT_ID`     | 否   | 青龙 OpenAPI 客户端 ID（用于 token 自动续期和回写） |
 | `QL_CLIENT_SECRET` | 否   | 青龙 OpenAPI 客户端密钥（用于 token 自动续期和回写）  |
 | `KUGOU_API_PROXY`  | 否   | HTTP 代理地址                        |
+| `KG_LOG_FULL_CK`   | 否   | 置 `1` 时日志打印完整 KUGOU_CK（默认脱敏，回写失败通知中始终包含完整值） |
 
 **KUGOU_CK 格式：**
 
@@ -108,6 +109,7 @@ userid1#token1@userid2#token2@userid3#token3
 ```
 
 > **注意：** token 中不要包含空格。如果你的 token 来自完整 Cookie 字符串，确保只取 `token=` 后面到下一个 `;` 之前的部分。
+> 只需填写 `userid#token`，其余扩展字段（t1 续期链、设备指纹等）由脚本自动生成并维护。
 
 ### 第五步：创建定时任务
 
@@ -181,10 +183,16 @@ userid1#token1@userid2#token2@userid3#token3
 
 - **全部签到成功**：推送成功摘要
 - **存在异常**：推送错误详情，方便排查
-- **Token 回写失败**：推送提醒手动更新 token
+- **Token 回写失败**：推送提醒手动更新 token（内容包含完整新值，是回写失败时唯一的恢复通道）
 - **脚本异常退出**：推送异常信息
 
-通知通过青龙内置的 `sendNotify` 机制推送（需在青龙「系统设置 → 通知设置」中配置）。
+通知按以下顺序尝试发送（需在青龙「系统设置 → 通知设置」中配置渠道）：
+
+1. 自备 bash 脚本 `${QL_DIR}/data/scripts/sendNotify`（若存在）
+2. 青龙内置通知模块（`/ql/scripts/notify.js` 等）
+3. 均不可用时输出到日志兜底
+
+> 日志中默认不打印完整 KUGOU_CK（自动脱敏）；如需完整值可设置 `KG_LOG_FULL_CK=1`。
 
 ## 常见问题
 
@@ -241,6 +249,15 @@ node /ql/repo/EchoPing07_kgcheckin_main/kgcheckin.js
 | `QL_CLIENT_ID`       | 否   | —       | 青龙 OpenAPI 客户端 ID，用于 token 自动续期和回写  |
 | `QL_CLIENT_SECRET`   | 否   | —       | 青龙 OpenAPI 客户端密钥，用于 token 自动续期和回写 |
 | `KUGOU_API_PROXY`    | 否   | —       | HTTP 代理地址，格式 `http://host:port`                 |
+| `KG_LOG_FULL_CK`     | 否   | `0`     | 置 `1` 时日志打印完整 KUGOU_CK（默认脱敏）             |
+
+## 开发与测试
+
+- **Node.js >= 18**（用到全局 `fetch` 与 `AbortSignal.timeout`）
+- 安装依赖：`npm install`（根目录 install 钩子会安装 `api/` 下的 axios）
+- 运行测试：`npm test`（基于 Node 内置 `node:test`，无额外依赖；请求层测试走本地回环服务，不触网）
+
+测试覆盖：cookie 解析/序列化往返、脱敏与掩码、北京时间时区边界（UTC 容器下的周日判定）、AES/RSA/签名 golden vector、t1/t2 加密明文格式、请求层错误分流（业务错误 vs 网络错误）、超时、HTTPS 网关降级策略、运行锁。
 
 ## 项目结构
 
@@ -249,14 +266,21 @@ kgcheckin/
 ├── kgcheckin.js          # 青龙定时任务入口脚本
 ├── kugouApi.js           # 酷狗 API 封装层（直接调用模块，无 HTTP 服务）
 ├── qlApi.js              # 青龙 OpenAPI 交互（token 回写 + 通知推送）
-├── utils.js              # 工具函数（日志、脱敏、cookie 解析）
+├── utils.js              # 工具函数（日志、脱敏、cookie 解析、时区、运行锁）
 ├── package.json          # 项目配置（根目录无额外依赖）
 ├── README.md
+├── test/                 # 单元测试（node:test）
+│   ├── utils.test.js              cookie/脱敏/时区/锁
+│   ├── crypto.test.js             AES/RSA 回归（含 key-only typo 回归）
+│   ├── helper.test.js             签名 golden vector
+│   ├── request.test.js            请求层错误分流/超时（本地回环服务）
+│   └── login_token.test.js        t1/t2 格式 + HTTPS 降级策略
+├── .github/workflows/ci.yml      # CI：Node 20 跑测试
 └── api/                  # 酷狗 API 底层模块（CommonJS）
     ├── package.json      # 仅依赖 axios
     ├── module/           # 5 个签到相关接口模块
     │   ├── user_detail.js          获取用户信息
-    │   ├── login_token.js          刷新登录 token
+    │   ├── login_token.js          刷新登录 token（HTTPS 网关优先）
     │   ├── youth_listen_song.js    听歌领取 VIP
     │   ├── youth_vip.js            看广告领取 VIP
     │   └── user_vip_detail.js      查询 VIP 到期时间
@@ -264,9 +288,9 @@ kgcheckin/
         ├── config.js               酷狗客户端配置（appid 等）
         ├── crypto.js               MD5 / AES / RSA 加解密
         ├── helper.js               请求签名生成
-        ├── request.js              HTTP 请求封装（axios）
+        ├── request.js              HTTP 请求封装（axios，15s 超时）
         ├── runtime.js              代理配置解析
-        └── util.js                 cookie 工具
+        └── util.js                 cookie 工具 / 随机串
 ```
 
 ## 致谢

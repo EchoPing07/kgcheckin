@@ -1,5 +1,5 @@
 const { cryptoMd5 } = require('./crypto');
-const { appid: useAppid, liteAppid, clientver: useClientver, liteClientver } = require('./config');
+const { appid: useAppid } = require('./config');
 
 /**
  * web版本 signature 加密
@@ -45,21 +45,6 @@ const signatureRegisterParams = (params) => {
 };
 
 /**
- * sign 加密
- * @param {HelperParams} params
- * @param {string?} data
- * @returns {string} 加密后的sign
- */
-const signParams = (params, data) => {
-  const str = 'R6snCXJgbCaj9WFRJKefTMIFp0ey6Gza';
-  const paramsString = Object.keys(params)
-    .sort()
-    .map((key) => `${key}${params[key]}`)
-    .join('');
-  return cryptoMd5(`${paramsString}${data || ''}${str}`);
-};
-
-/**
  * signKey 加密
  * @param {string} hash
  * @param {string} mid
@@ -73,41 +58,8 @@ const signKey = (hash, mid, userid, appid) => {
   return cryptoMd5(`${hash}${str}${appid || useAppid}${mid}${userid || 0}`);
 };
 
-/**
- * signKey 加密云盘key
- * @param {string} hash
- * @param {string} pid
- * @returns {string} 加密后的sign
- */
-const signCloudKey = (hash, pid) => {
-  const str = 'ebd1ac3134c880bda6a2194537843caa0162e2e7';
-  return cryptoMd5(`musicclound${hash}${pid}${str}`);
-};
-
-/**
- * signParams 加密
- * @param {string | number} data
- * @param {(string | number)?} appid
- * @param {(string | number)?} clientver
- * @returns {string} 加密后的signParams
- */
-
-const signParamsKey = (data, appid, clientver) => {
-  const isLite = process.env.platform === 'lite';
-  const str = isLite ? 'LnT6xpN3khm36zse0QzvmgTZ3waWdRSA' : 'OIlwieks28dk2k092lksi2UIkp';
-
-  appid = appid || (isLite ? liteAppid : useAppid);
-
-  clientver = clientver || (isLite ? liteClientver : useClientver);
-
-  return cryptoMd5(`${appid}${str}${clientver}${data}`);
-};
-
 module.exports = {
   signKey,
-  signParams,
-  signParamsKey,
-  signCloudKey,
   signatureAndroidParams,
   signatureRegisterParams,
   signatureWebParams,

@@ -4,14 +4,12 @@ const {
   cryptoAesEncrypt,
   cryptoMd5,
   cryptoRSAEncrypt,
-  cryptoSha1,
-  rsaEncrypt2,
   publicLiteRasKey,
   publicRasKey,
 } = require('./crypto');
 const { createRequest } = require('./request');
-const { signKey, signParams, signParamsKey, signCloudKey, signatureAndroidParams, signatureRegisterParams, signatureWebParams } = require('./helper');
-const { parseCookieString, cookieToJson, randomString } = require('./util');
+const { signKey, signatureAndroidParams, signatureRegisterParams, signatureWebParams } = require('./helper');
+const { parseCookieString, randomString } = require('./util');
 
 // 判断是否为概念版
 const isLite = process.env.platform === 'lite';
@@ -28,19 +26,13 @@ module.exports = {
   cryptoAesEncrypt,
   cryptoMd5,
   cryptoRSAEncrypt,
-  cryptoSha1,
-  rsaEncrypt2,
   createRequest,
   signKey,
-  signParams,
-  signParamsKey,
-  signCloudKey,
   signatureAndroidParams,
   signatureRegisterParams,
   signatureWebParams,
   randomString,
   parseCookieString,
-  cookieToJson,
   publicLiteRasKey,
   publicRasKey,
 };

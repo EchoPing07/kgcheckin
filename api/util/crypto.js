@@ -18,16 +18,6 @@ function cryptoMd5(data) {
 }
 
 /**
- * Sha1 加密
- * @param {BufferLike} data
- * @returns { string }
- */
-function cryptoSha1(data) {
-  const buffer = typeof data === 'object' ? JSON.stringify(data) : data;
-  return crypto.createHash('sha1').update(buffer).digest('hex');
-}
-
-/**
  * AES 加密
  * @param {BufferLike} data 需要加密的数据
  * @param {{ key?:string, iv?: string } | undefined} opt
@@ -50,7 +40,7 @@ function cryptoAesEncrypt(data, opt) {
 
   const cipher = crypto.createCipheriv('aes-256-cbc', key, iv);
   const dest = Buffer.concat([cipher.update(buffer), cipher.final()]);
-  if (opt?.key && opt?.key) return dest.toString('hex');
+  if (opt?.key && opt?.iv) return dest.toString('hex');
   return { str: dest.toString('hex'), key: tempKey };
 }
 
@@ -87,50 +77,12 @@ function cryptoRSAEncrypt(data, publicKey) {
   publicKey = publicKey || (isLite ? publicLiteRasKey : publicRasKey);
   return crypto.publicEncrypt({ key: publicKey, padding: crypto.constants.RSA_NO_PADDING }, _buffer).toString('hex');
 }
-function rsaEncrypt2(data) {
-  const isLite = process.env.platform === 'lite';
-  const useData = typeof data === 'object' ? Buffer.from(JSON.stringify(data)) : Buffer.from(data);
-
-  const buffer = Buffer.concat([useData]);
-
-  return crypto.publicEncrypt({ key: isLite ? publicLiteRasKey : publicRasKey, padding: crypto.constants.RSA_PKCS1_PADDING }, buffer).toString('hex');
-}
-
-function playlistAesEncrypt(data) {
-  const useData = typeof data === 'object' ? JSON.stringify(data) : data;
-  const key = randomString(6).toLocaleLowerCase();
-  const encryptKey = cryptoMd5(key).substring(0, 16);
-  const iv = cryptoMd5(key).substring(16, 32);
-
-  const cipher = crypto.createCipheriv('aes-128-cbc', encryptKey, iv);
-  const dest = Buffer.concat([cipher.update(useData), cipher.final()]);
-  return { key, str: dest.toString('base64') };
-}
-
-function playlistAesDecrypt(data) {
-  const encryptKey = cryptoMd5(data.key).substring(0, 16);
-  const iv = cryptoMd5(data.key).substring(16, 32);
-
-  const cipher = crypto.createDecipheriv('aes-128-cbc', encryptKey, iv);
-  const dest = Buffer.concat([cipher.update(data.str, 'base64'), cipher.final()]);
-
-  const t = dest.toString();
-  try {
-    return JSON.parse(t);
-  } catch (e) {
-    return t;
-  }
-}
 
 module.exports = {
   cryptoAesDecrypt,
   cryptoAesEncrypt,
   cryptoMd5,
   cryptoRSAEncrypt,
-  rsaEncrypt2,
-  cryptoSha1,
-  playlistAesEncrypt,
-  playlistAesDecrypt,
   publicLiteRasKey,
   publicRasKey,
 };

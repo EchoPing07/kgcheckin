@@ -30,8 +30,9 @@ async function callModule(modFn, cookie) {
     return res.body || res;
   } catch (err) {
     // createRequest reject: answer 对象 { status: 502, body, cookie }
+    // body.networkError=true 表示网络层失败（区别于服务端应答的业务错误）
     if (err && err.body) return err.body;
-    return { status: 0, msg: err?.message || '请求失败' };
+    return { status: 0, networkError: true, msg: err?.message || '请求失败' };
   }
 }
 
